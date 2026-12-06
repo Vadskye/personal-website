@@ -1,0 +1,8 @@
+#!/usr/bin/env fish
+rsync -avz --delete --delay-updates \                                                                                                                                             07:23:06
+        /mnt/c/Users/vadsk/github/boardgame/typescript/dist-app/ \
+        ~/github/boardgame/typescript/dist-app/
+cd ~/github/personal-website
+node compile.js
+rsync -r /var/www/html/* joyandwonderandcupcakes:/var/www/html
+# rsync /var/www/html/.htaccess joyandwonderandcupcakes:/var/www/html
