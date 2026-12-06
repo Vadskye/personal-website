@@ -71,6 +71,7 @@ function writeTalesHtml(outputDirectoryPath) {
     "donut saga": [],
     "rite of maturity": [],
     elysium: [],
+    pleasanton: [],
     praxis: [],
   };
 
@@ -112,6 +113,12 @@ function writeTalesHtml(outputDirectoryPath) {
         This helps everyone keep track of what's going on, it's fun to write, and it helps any players that missed a week catch up on what they missed.
         Each session also has "Stupid Awards", which commemorate memorable things that happened during the session in humorous and often pun-filled ways.
       </p>
+      <h2>Pleasanton</h2>
+        <p>Here in Pleasanton, everything is just the way it should be. The inns are a warm and welcoming respite from the darkness outside, the cemetery has a luxurious overgrowth of flowers and vines to set an appropriately somber mood, and the periodic goblin raids are dangerous enough to need help from brave adventurers like you but not so difficult that anyone actually dies. Other than the goblins, obviously. It's absolutely the perfect place to relax, take a load off, let down your guard, and stay for a while. Maybe even a long while!</p>
+
+        <p>Don't worry about the price - after that unfortunate Incident with the cult a few decades ago, there are plenty of open beds in the inn. Of course, all that nasty business is just a distant memory here! That specific cult won't trouble you at all. So come on by Pleasanton and find out why so many other adventurers who visit here never leave.</p>
+      ${episodesBySaga["pleasanton"].map((e) => e.link).join("\n")}
+
       <h2>The Donut Saga</h2>
       <p>
         These stories tell the short tale of a ragtag group of adventurers who woke up in a basement and tried to make the world a slightly more donut-filled place.
