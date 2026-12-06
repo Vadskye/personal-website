@@ -1,4 +1,5 @@
 const fs = require("fs");
+const path = require("path");
 const { JSDOM } = require("jsdom");
 const { paramCase, snakeCase } = require("change-case");
 const { titleCase } = require("title-case");
@@ -162,6 +163,9 @@ function generateGlobalIndexHtml() {
       <p>
         Also, I made some fun custom cards for a board game called <a href="https://sentinelsdigital.com/learntoplay">Sentinels of the Multiverse</a>! You can find them <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=2111698527">on this Steam Workshop mod</a>.
       </p>
+      <p>
+        You can also play <a href="/conflux/">Conflux</a> directly in your browser — a free, static web implementation of my Sentinels-inspired cooperative card game.
+      </p>
     `,
   });
 }
@@ -181,8 +185,150 @@ function generateHtml({ body, head } = {}) {
     .replace(/potionemojiplaceholder/g, "⚗️");
 }
 
-function main() {
-  const outputDirectoryPath = "/var/www/html";
+function parseArgs(argv = process.argv.slice(2)) {
+  let outputDirectoryPath = "/var/www/html";
+  let skipConflux = false;
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--skip-conflux") {
+      skipConflux = true;
+    } else if (arg === "--output-dir") {
+      const next = argv[i + 1];
+      if (!next || next.startsWith("--")) {
+        throw new Error("--output-dir requires a path argument");
+      }
+      outputDirectoryPath = next;
+      i++;
+    } else if (arg.startsWith("--output-dir=")) {
+      const value = arg.slice("--output-dir=".length);
+      if (!value) {
+        throw new Error("--output-dir= requires a non-empty path");
+      }
+      outputDirectoryPath = value;
+    } else {
+      throw new Error(`Unknown CLI argument: ${arg}`);
+    }
+  }
+
+  return { outputDirectoryPath, skipConflux };
+}
+
+function writeRobotsTxt(outputDirectoryPath) {
+  const robotsPath = path.join(outputDirectoryPath, "robots.txt");
+  const ruleLine = "Disallow: /conflux/art/";
+
+  if (fs.existsSync(robotsPath)) {
+    const existing = fs.readFileSync(robotsPath, "utf8");
+    if (existing.includes(ruleLine)) {
+      return;
+    }
+    const separator =
+      existing.length === 0 ? "" : existing.endsWith("\n") ? "\n" : "\n\n";
+    fs.writeFileSync(
+      robotsPath,
+      `${existing}${separator}User-agent: *\n${ruleLine}\n`
+    );
+    return;
+  }
+
+  fs.writeFileSync(robotsPath, `User-agent: *\n${ruleLine}\n`);
+}
+
+function validateConfluxDistDir(distAppDir) {
+  const indexPath = path.join(distAppDir, "index.html");
+  if (!fs.existsSync(indexPath) || !fs.statSync(indexPath).isFile()) {
+    throw new Error(
+      `Conflux build missing ${indexPath}. Run "npm run build:prod" locally and rsync dist-app/ first.`
+    );
+  }
+
+  for (const requiredSubdir of ["assets", "art", "icons"]) {
+    const subdirPath = path.join(distAppDir, requiredSubdir);
+    if (!fs.existsSync(subdirPath) || !fs.statSync(subdirPath).isDirectory()) {
+      throw new Error(
+        `Conflux build missing required directory ${subdirPath}.`
+      );
+    }
+  }
+
+  const indexHtml = fs.readFileSync(indexPath, "utf8");
+  const assetRefs = [];
+  const assetPattern = /(?:src|href)=["']\/conflux\/(assets\/[^"'?#]+)["']/g;
+  let match;
+  while ((match = assetPattern.exec(indexHtml)) !== null) {
+    assetRefs.push(match[1]);
+  }
+
+  if (assetRefs.length === 0) {
+    throw new Error(
+      `Conflux ${indexPath} does not reference any /conflux/assets/ files.`
+    );
+  }
+
+  for (const relAssetPath of assetRefs) {
+    const resolvedAsset = path.resolve(distAppDir, relAssetPath);
+    if (!resolvedAsset.startsWith(path.resolve(distAppDir) + path.sep)) {
+      throw new Error(
+        `Invalid asset reference outside dist-app: /conflux/${relAssetPath}`
+      );
+    }
+    if (!fs.existsSync(resolvedAsset) || !fs.statSync(resolvedAsset).isFile()) {
+      throw new Error(
+        `Conflux ${indexPath} references missing file ${resolvedAsset}.`
+      );
+    }
+  }
+}
+
+function copyDirectory(srcDir, destDir) {
+  if (process.platform === "win32") {
+    fs.cpSync(srcDir, destDir, { recursive: true });
+  } else {
+    childProcess.execFileSync("cp", ["-r", srcDir, destDir]);
+  }
+}
+
+function deployConfluxHtml(
+  outputDirectoryPath,
+  distAppDir = path.resolve(__dirname, "../boardgame/typescript/dist-app")
+) {
+  validateConfluxDistDir(distAppDir);
+
+  const liveDir = path.join(outputDirectoryPath, "conflux");
+  const tmpDir = path.join(outputDirectoryPath, "conflux.tmp");
+  const oldDir = path.join(outputDirectoryPath, "conflux.old");
+
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+  fs.rmSync(oldDir, { recursive: true, force: true });
+
+  copyDirectory(distAppDir, tmpDir);
+
+  const hadLiveDir = fs.existsSync(liveDir);
+  if (hadLiveDir) {
+    fs.renameSync(liveDir, oldDir);
+  }
+
+  try {
+    fs.renameSync(tmpDir, liveDir);
+  } catch (err) {
+    if (hadLiveDir && fs.existsSync(oldDir) && !fs.existsSync(liveDir)) {
+      try {
+        fs.renameSync(oldDir, liveDir);
+      } catch (restoreErr) {
+        console.error("Failed to restore previous conflux directory:", restoreErr);
+      }
+    }
+    throw err;
+  }
+
+  fs.rmSync(oldDir, { recursive: true, force: true });
+}
+
+function main(argv = process.argv.slice(2)) {
+  const { outputDirectoryPath, skipConflux } = parseArgs(argv);
+  fs.mkdirSync(outputDirectoryPath, { recursive: true });
+
   // Compile the basic style.css
   childProcess.execSync(
     `lessc ${__dirname}/style.less > ${outputDirectoryPath}/style.css`
@@ -201,6 +347,12 @@ function main() {
   generateRiseImages(outputDirectoryPath);
 
   generateRiseBookHtml(outputDirectoryPath);
+
+  if (!skipConflux) {
+    deployConfluxHtml(outputDirectoryPath);
+  }
+
+  writeRobotsTxt(outputDirectoryPath);
 }
 
 function generateRiseCharacterSheetHtml(outputDirectoryPath) {
@@ -314,3 +466,12 @@ function writeSentinelsHtml(outputDirectoryPath) {
 if (require.main === module) {
   main();
 }
+
+module.exports = {
+  parseArgs,
+  writeRobotsTxt,
+  validateConfluxDistDir,
+  deployConfluxHtml,
+  generateGlobalIndexHtml,
+  main,
+};
