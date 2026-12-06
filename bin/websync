@@ -1,5 +1,7 @@
 #!/usr/bin/env fish
-rsync -avz --delete --delay-updates \                                                                                                                                             07:23:06
+cd ~/github/boardgame
+git pull
+rsync -avz --delete --delay-updates \
         /mnt/c/Users/vadsk/github/boardgame/typescript/dist-app/ \
         ~/github/boardgame/typescript/dist-app/
 cd ~/github/personal-website
